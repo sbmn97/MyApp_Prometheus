@@ -1,0 +1,194 @@
+# Copy this entire YAML content and paste it in OpenShift "Import YAML"
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myapp-source
+  labels:
+    app: myapp-internal
+data:
+  MyappApplication.java: |
+    package com.example.myapp;
+    
+    import org.springframework.boot.SpringApplication;
+    import org.springframework.boot.autoconfigure.SpringBootApplication;
+    
+    @SpringBootApplication
+    public class MyappApplication {
+    
+        public static void main(String[] args) {
+            SpringApplication.run(MyappApplication.class, args);
+        }
+    
+    }
+  
+  HelloController.java: |
+    package com.example.myapp;
+    
+    import org.springframework.web.bind.annotation.GetMapping;
+    import org.springframework.web.bind.annotation.RestController;
+    
+    @RestController
+    public class HelloController {
+    
+        @GetMapping("/mapping1")
+        public String mapping1() {
+            return "This is mapping1 API endpoint being called!";
+        }
+    
+        @GetMapping("/mapping2")
+        public String mapping2() {
+            return "This is mapping2 API endpoint being called!";
+        }
+    
+        @GetMapping("/mapping3")
+        public String mapping3() {
+            return "This is mapping3 API endpoint being called!";
+        }
+    
+        @GetMapping("/mapping4")
+        public String mapping4() {
+            return "This is mapping4 API endpoint being called!";
+        }
+    }
+
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: myapp-internal
+  labels:
+    app: myapp-internal
+
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: myapp-internal
+  labels:
+    app: myapp-internal
+spec:
+  output:
+    to:
+      kind: ImageStreamTag
+      name: myapp-internal:latest
+  source:
+    type: Dockerfile
+    dockerfile: |
+      FROM registry.access.redhat.com/ubi8/openjdk-17:latest
+      
+      USER root
+      
+      # Create app directory
+      WORKDIR /app
+      
+      # Copy Maven files
+      COPY pom.xml .
+      
+      # Create source directory structure
+      RUN mkdir -p src/main/java/com/example/myapp src/main/resources
+      
+      # Copy source files from ConfigMap (will be mounted)
+      COPY src/ src/
+      
+      # Build the application
+      RUN mvn clean package -DskipTests
+      
+      # Copy the JAR file
+      RUN cp target/*.jar app.jar
+      
+      USER 1001
+      
+      EXPOSE 8080
+      CMD ["java", "-jar", "app.jar"]
+    configMaps:
+    - configMap:
+        name: myapp-source
+      destinationDir: src/main/java/com/example/myapp
+  strategy:
+    type: Docker
+  triggers:
+  - type: ConfigChange
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp-internal
+  labels:
+    app: myapp-internal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: myapp-internal
+  template:
+    metadata:
+      labels:
+        app: myapp-internal
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+      - name: myapp-internal
+        image: image-registry.openshift-image-registry.svc:5000/sbmn97-dev/myapp-internal:latest
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 60
+          periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-internal-service
+  labels:
+    app: myapp-internal
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/actuator/prometheus"
+    prometheus.io/port: "8080"
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: myapp-internal
+  type: ClusterIP
+
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: myapp-internal-route
+  labels:
+    app: myapp-internal
+spec:
+  port:
+    targetPort: http
+  to:
+    kind: Service
+    name: myapp-internal-service

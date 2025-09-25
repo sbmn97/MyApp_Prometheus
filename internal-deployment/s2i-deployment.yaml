@@ -1,0 +1,118 @@
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: myapp-s2i-build
+  labels:
+    app: myapp-internal
+    buildconfig: myapp-s2i-build
+spec:
+  output:
+    to:
+      kind: ImageStreamTag
+      name: myapp-internal:latest
+  resources: {}
+  source:
+    type: Binary
+  strategy:
+    sourceStrategy:
+      from:
+        kind: ImageStreamTag
+        name: java:openjdk-17-ubi8
+        namespace: openshift
+    type: Source
+  triggers:
+  - type: ConfigChange
+
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: myapp-internal
+  labels:
+    app: myapp-internal
+spec: {}
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp-internal
+  labels:
+    app: myapp-internal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: myapp-internal
+  template:
+    metadata:
+      labels:
+        app: myapp-internal
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/actuator/prometheus"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+      - name: myapp-internal
+        image: image-registry.openshift-image-registry.svc:5000/sbmn97-dev/myapp-internal:latest
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8080
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 3
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-internal-service
+  labels:
+    app: myapp-internal
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/actuator/prometheus"
+    prometheus.io/port: "8080"
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: myapp-internal
+  type: ClusterIP
+
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: myapp-internal-route
+  labels:
+    app: myapp-internal
+spec:
+  port:
+    targetPort: http
+  to:
+    kind: Service
+    name: myapp-internal-service

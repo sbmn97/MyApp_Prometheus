@@ -1,0 +1,89 @@
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: myapp-internal-build
+  labels:
+    app: myapp-internal
+spec:
+  source:
+    type: None
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Dockerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: myapp-internal:latest
+  triggers:
+  - type: Manual
+  - type: ConfigChange
+
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: myapp-internal
+  labels:
+    app: myapp-internal
+spec:
+  lookupPolicy:
+    local: false
+
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: myapp-source-builder
+spec:
+  template:
+    spec:
+      containers:
+      - name: builder
+        image: registry.access.redhat.com/ubi8/openjdk-17:latest
+        command: ["/bin/bash"]
+        args:
+        - -c
+        - |
+          set -e
+          echo "Setting up build environment..."
+          
+          # Create project structure
+          mkdir -p /workspace/src/main/java/com/example/myapp
+          mkdir -p /workspace/src/main/resources
+          mkdir -p /workspace/target
+          
+          # Copy source files from ConfigMap
+          cp /config/MyappApplication.java /workspace/src/main/java/com/example/myapp/
+          cp /config/HelloController.java /workspace/src/main/java/com/example/myapp/
+          cp /config/pom.xml /workspace/
+          cp /config/application.properties /workspace/src/main/resources/
+          cp /config/Dockerfile /workspace/
+          
+          # Build the application
+          cd /workspace
+          echo "Building Maven project..."
+          mvn clean package -DskipTests -q
+          
+          echo "Build completed successfully!"
+          ls -la target/
+          
+          # Copy JAR to shared volume for BuildConfig
+          cp target/*.jar /shared/app.jar
+          cp Dockerfile /shared/Dockerfile
+          
+          echo "Files ready for Docker build:"
+          ls -la /shared/
+        volumeMounts:
+        - name: source-config
+          mountPath: /config
+        - name: shared-build
+          mountPath: /shared
+        workingDir: /workspace
+      volumes:
+      - name: source-config
+        configMap:
+          name: myapp-source-code
+      - name: shared-build
+        emptyDir: {}
+      restartPolicy: Never

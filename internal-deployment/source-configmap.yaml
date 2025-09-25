@@ -1,0 +1,116 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myapp-source-code
+data:
+  # Application Source Code Files
+  MyappApplication.java: |
+    package com.example.myapp;
+    
+    import org.springframework.boot.SpringApplication;
+    import org.springframework.boot.autoconfigure.SpringBootApplication;
+    
+    @SpringBootApplication
+    public class MyappApplication {
+    
+        public static void main(String[] args) {
+            SpringApplication.run(MyappApplication.class, args);
+        }
+    
+    }
+  
+  HelloController.java: |
+    package com.example.myapp;
+    
+    import org.springframework.web.bind.annotation.GetMapping;
+    import org.springframework.web.bind.annotation.RestController;
+    
+    @RestController
+    public class HelloController {
+    
+        @GetMapping("/mapping1")
+        public String mapping1() {
+            return "This is mapping1 API endpoint being called!";
+        }
+    
+        @GetMapping("/mapping2")
+        public String mapping2() {
+            return "This is mapping2 API endpoint being called!";
+        }
+    
+        @GetMapping("/mapping3")
+        public String mapping3() {
+            return "This is mapping3 API endpoint being called!";
+        }
+    
+        @GetMapping("/mapping4")
+        public String mapping4() {
+            return "This is mapping4 API endpoint being called!";
+        }
+    }
+  
+  # Maven POM file
+  pom.xml: |
+    <?xml version="1.0" encoding="UTF-8"?>
+    <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+        <modelVersion>4.0.0</modelVersion>
+        <parent>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-parent</artifactId>
+            <version>3.5.6</version>
+            <relativePath/>
+        </parent>
+        <groupId>com.example</groupId>
+        <artifactId>myapp</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <name>myapp</name>
+        <description>Demo project for Spring Boot</description>
+        <properties>
+            <java.version>17</java.version>
+        </properties>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-web</artifactId>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-actuator</artifactId>
+            </dependency>
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-registry-prometheus</artifactId>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-test</artifactId>
+                <scope>test</scope>
+            </dependency>
+        </dependencies>
+        <build>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+            </plugins>
+        </build>
+    </project>
+  
+  # Application Properties
+  application.properties: |
+    management.endpoints.web.exposure.include=health,info,prometheus
+    management.endpoint.health.show-details=always
+    management.metrics.export.prometheus.enabled=true
+  
+  # Dockerfile for internal build
+  Dockerfile: |
+    FROM registry.access.redhat.com/ubi8/openjdk-17:latest
+    
+    USER root
+    COPY target/*.jar /opt/app.jar
+    USER 1001
+    
+    EXPOSE 8080
+    CMD ["java", "-jar", "/opt/app.jar"]

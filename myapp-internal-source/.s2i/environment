@@ -1,0 +1,3 @@
+MAVEN_ARGS=clean package -DskipTests
+MAVEN_ARGS_APPEND=-Dspring.profiles.active=openshift
+ARTIFACT_DIR=target
